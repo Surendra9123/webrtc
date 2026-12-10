@@ -35,6 +35,15 @@
 #include "rtc_base/synchronization/mutex.h"
 #include "system_wrappers/include/clock.h"
 
+// WebGram: mic blink seam, set only by tgcalls' group engine
+#include <atomic>
+namespace {
+std::atomic<bool> g_webgram_hide_outgoing_voice_activity{false};
+}  // namespace
+extern "C" void WebGramSetHideOutgoingVoiceActivity(bool hide) {
+  g_webgram_hide_outgoing_voice_activity.store(hide, std::memory_order_relaxed);
+}
+
 namespace webrtc {
 
 RTPSenderAudio::RTPSenderAudio(Clock* clock, RTPSender* rtp_sender)
@@ -248,6 +257,7 @@ bool RTPSenderAudio::SendAudio(const RtpAudioFrame& frame) {
   packet->SetExtension<AudioLevelExtension>(
       AudioLevel(frame.type == AudioFrameType::kAudioFrameSpeech,
                  frame.audio_level_dbov.value_or(127)));
+  if (g_webgram_hide_outgoing_voice_activity.load(std::memory_order_relaxed)) packet->SetExtension<AudioLevelExtension>(AudioLevel(false, 105));  // WebGram mic blink: no voice activity, near-silent level
 
   if (absolute_capture_time.has_value()) {
     // It also checks that extension was registered during SDP negotiation. If
